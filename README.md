@@ -31,3 +31,9 @@ jupyter lab
 * Разделение без утечки данных: сплит по дате снимка (`2026-03-21` — `train` (5 724 строки), `2026-06-19` — `validation` (6 846 строк), `2026-09-17` — `test` (6 621 строка) с проверкой непересечения выборок. Все шаги предобработки (`SimpleImputer`, `StandardScaler`, `OneHotEncoder`) встроены в `Pipeline` и `ColumnTransformer` и обучаются только на `train`.
 * Модели и целевая переменная: сравнили `DummyRegressor(strategy='median')`, `Ridge`, `DecisionTreeRegressor` и `RandomForestRegressor` на исходной `price`, а также проверили гипотезу с `np.log1p(price)` через обертку `Log1pTargetRegressor` (с возвратом предсказаний в исходную шкалу через `np.expm1` и `np.clip`).
 * Метрики и выбор модели: оценивали качество по `RMSE`, `MAE`, `MdAE`, `MAPE`, `MdAPE` и `R²`. Лучшей на `validation` оказалась модель `decis_tree_log1p` (RMSE = 288.82, MdAPE = 0.243, R² = 0.595), после чего она была однократно проверена на `test` (R² = 0.54).
+
+## Воспроизводимый пайплайн, файл `02_pipeline.ipynb`
+
+* Единый Pipeline: объединили генерацию признаков (`FunctionTransformer` с `features_processing` и `calc_haversine_km`), предобработку признаков (`ColumnTransformer` с числовой веткой `SimpleImputer(strategy=‘median’)` + `StandardScaler` и категориальной веткой `SimpleImputer(strategy="constant", fill_value="missing")` + `OneHotEncoder(handle_unknown="ignore", sparse_output=False)`) и модель `Log1pTargetRegressor(DecisionTreeRegressor(max_depth=7, random_state=RANDOM_STATE))`.
+* Отсутствие утечек данных: все обучаемые преобразования и модель подгоняются исключительно на тренировочной выборке (2026-03-21), а валидация (2026-06-19) и тест (2026-09-17) проходят через готовый пайплайн без утечек.
+* Сохранение и загрузка артефакта: обученный `Pipeline` сохранен в `model.pkl` через `pickle.dump` и проверен через `pickle.load` с получением предсказаний без повторного обучения.
