@@ -37,3 +37,21 @@ jupyter lab
 * Единый Pipeline: объединили генерацию признаков (`FunctionTransformer` с `features_processing` и `calc_haversine_km`), предобработку признаков (`ColumnTransformer` с числовой веткой `SimpleImputer(strategy=‘median’)` + `StandardScaler` и категориальной веткой `SimpleImputer(strategy="constant", fill_value="missing")` + `OneHotEncoder(handle_unknown="ignore", sparse_output=False)`) и модель `Log1pTargetRegressor(DecisionTreeRegressor(max_depth=7, random_state=RANDOM_STATE))`.
 * Отсутствие утечек данных: все обучаемые преобразования и модель подгоняются исключительно на тренировочной выборке (2026-03-21), а валидация (2026-06-19) и тест (2026-09-17) проходят через готовый пайплайн без утечек.
 * Сохранение и загрузка артефакта: обученный `Pipeline` сохранен в `model.pkl` через `pickle.dump` и проверен через `pickle.load` с получением предсказаний без повторного обучения.
+
+## Batch Training with Docker 
+
+Batch-обучение модели вынесено в `train.py` и запускается через Docker Compose (`Dockerfile` + `compose.yaml`).
+
+## Создание `.env`
+
+Создали локальный файл `.env` (добавлен в `.gitignore` и не коммитится) с параметрами и ключами доступа к Object Storage: 
+
+```env 
+AWS_ACCESS_KEY_ID=my_key_id 
+AWS_SECRET_ACCESS_KEY=my_secret_key 
+KEY_ID=my_key_id 
+ACCESS_KEY=my_secret_key 
+S3_BUCKET=mlops26-course-bucket 
+S3_KEY=prepared/listings.csv 
+S3_ENDPOINT_URL=[https://storage.yandexcloud.net](https://storage.yandexcloud.net) S3_REGION=ru-central1
+```
