@@ -1,0 +1,21 @@
+services:
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - KEY_ID
+      - ACCESS_KEY
+      - S3_BUCKET
+      - S3_KEY
+      - S3_ENDPOINT_URL
+      - S3_REGION
+      - LOCAL_PATH
+      - ARTIFACTS_DIR=/app/artifacts
+    volumes:
+      - model_artifacts:/app/artifacts
+
+volumes:
+  model_artifacts:
