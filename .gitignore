@@ -7,3 +7,7 @@ data/
 secretkeys.py
 artifacts/
 
+# MLflow (локальные эксперименты)
+mlflow.db
+mlruns/
+mlartifacts/

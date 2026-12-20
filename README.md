@@ -142,3 +142,33 @@ docker compose down
 ```bash
 docker compose down --volumes
 ```
+
+# ДЗ2. MLflow, тесты, CI и Streamlit
+
+## MLflow: регистрация экспериментов - файл 03_mlflow.ipynb.
+
+MLflow используется как Python-библиотека прямо в ноутбуке. 
+Запуски записываются локально, метаданные в SQLite-базу mlflow.db, а файлы моделей в папку mlruns/ .
+
+### Установка
+
+```bash
+conda activate mlops26
+pip install -r requirements-mlflow.txt   # requirements.txt + mlflow==3.18.2
+```
+
+### Что сделано
+
+- Из train.py вынесены функции build_pipeline(max_depth, min_samples_leaf), split_by_snapshot() и load_splits();
+- Каждый запуск (mlflow.start_run) обучает полный Pipeline (FunctionTransformer(features_processing) -> ColumnTransformer -> Log1pTargetRegressor(DecisionTreeRegressor)) только на train (снимок 2026-03-21);
+- Гиперпараметры (mlflow.log_params) - max_depth, min_samples_leaf, random_state, тип модели и преобразование таргета, источник данных и даты разбиения;
+- Метрики (mlflow.log_metrics) - RMSE, MAE, MdAE, MAPE, MdAPE, R2 на validation (val_*) и на test (test_*);
+- Артефакт - обученный Pipeline сохраняется через mlflow.sklearn.log_model с сигнатурой, примером входа и airbnb_common.py (code_paths). MLflow сохраняет sklearn в формате skops, поэтому собственные типы перечислены в skops_trusted_types. В конце ноутбука лучшая модель загружается обратно из MLflow и метрики на test пересчитываются; 
+- 4 запуска - dt-depth5, dt-depth7-baseline (основная модель), dt-depth10, dt-depth10-leaf20. Таблица сравнения строится через mlflow.search_runs().
+
+### Просмотр в UI
+
+```bash
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+# http://127.0.0.1:5000
+```
