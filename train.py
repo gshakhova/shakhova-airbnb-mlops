@@ -50,10 +50,9 @@ def get_s3_client():
 
     return boto3.client('s3', **kwargs)
 
-
 def read_s3_csv(bucket, key):
     
-    '''Чтение CSV из S3'''
+    """Читаем CSV из S3 и возвращаем DataFrame."""
 
     s3_client = get_s3_client()
 
@@ -61,11 +60,8 @@ def read_s3_csv(bucket, key):
 
     return pd.read_csv(response["Body"])
 
-
 def read_data(bucket, key, local_path=None):
     
-    '''S3, при сбое доступа - локальная копия'''
-
     try:
 
         return read_s3_csv(bucket, key)
@@ -75,7 +71,6 @@ def read_data(bucket, key, local_path=None):
         print(f'Ошибка при чтении файла - "({type(err).__name__}): {err}", попробуем открыть локальный файл.')
 
         if local_path is None:
-            
             raise
 
         return pd.read_csv(local_path)
@@ -95,9 +90,7 @@ def metric_row(name, model, features, answers):
 
              else np.nan)
 
-
     mdape = (float(np.median(np.abs((y_true_array[non_zero] - y_pred_array[non_zero]) / y_true_array[non_zero])))
-             
              if np.any(non_zero)
 
              else np.nan)
@@ -110,41 +103,66 @@ def metric_row(name, model, features, answers):
             'mdape': mdape,
             'r2': float(r2_score(y_true_array, y_pred_array))}
 
-def main():
+TRAIN_DATE = '2026-03-21'
+VAL_DATE = '2026-06-19'
+TEST_DATE = '2026-09-17'
 
-    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+def build_pipeline(max_depth=7, min_samples_leaf=1):
     
-    model_path = MODEL_PATH
+    """Собраем Pipeline."""
 
-    preprocessor = ColumnTransformer(transformers=[('numeric',
-                                                    Pipeline([('fill', SimpleImputer(strategy='median')),
-                                                    ('scale', StandardScaler())]),
-                                                    numeric_columns),
-                                                   ('categorical',
-                                                    Pipeline([('fill', SimpleImputer(strategy='constant', fill_value='missing')),
-                                                    ('encode', OneHotEncoder(handle_unknown='ignore', sparse_output=False))]),
-                                                    category_columns)],
-                                     remainder='drop')
+    preprocessor = ColumnTransformer(
+    transformers=[('numeric',
+                   Pipeline([('fill', SimpleImputer(strategy='median')),
+                             ('scale', StandardScaler())]),
+                   numeric_columns),
 
-    final_pipeline = Pipeline([('features', FunctionTransformer(features_processing, validate=False)),
-                               ('prep', preprocessor),
-                               ('model', Log1pTargetRegressor(DecisionTreeRegressor(max_depth=7,
-                                                                                    random_state=RANDOM_STATE)))])
+                  ('categorical',
+                   Pipeline([('fill', SimpleImputer(strategy='constant', fill_value='missing')),
+                             ('encode', OneHotEncoder(handle_unknown='ignore', sparse_output=False))]),
+                   category_columns)],
+                 remainder='drop')
 
-    airbnb_df = read_data(S3_BUCKET, S3_KEY, LOCAL_PATH)
+    return Pipeline([('features', FunctionTransformer(features_processing, validate=False)),
+                     ('prep', preprocessor),
+                     ('model', Log1pTargetRegressor(DecisionTreeRegressor(max_depth=max_depth,
+                                                                          min_samples_leaf=min_samples_leaf,
+                                                                          random_state=RANDOM_STATE)))])
+
+def split_by_snapshot(airbnb_df):
+    
+    """Очистка данных и разбиение по дате снимка."""
 
     clean_df = airbnb_df.drop_duplicates().dropna(subset=['price']).copy()
 
     snap_dates = pd.to_datetime(clean_df['snapshot_date'])
 
-    X_train_raw = clean_df.loc[snap_dates == pd.Timestamp('2026-03-21'), raw_feature_columns].copy()
-    y_train = clean_df.loc[snap_dates == pd.Timestamp('2026-03-21'), 'price'].astype(float).copy()
+    splits = {}
+    
+    for name, date in [('train', TRAIN_DATE), ('val', VAL_DATE), ('test', TEST_DATE)]:
+        
+        mask = snap_dates == pd.Timestamp(date)
+        splits[name] = (clean_df.loc[mask, raw_feature_columns].copy(),
+                        clean_df.loc[mask, 'price'].astype(float).copy())
 
-    X_val_raw = clean_df.loc[snap_dates == pd.Timestamp('2026-06-19'), raw_feature_columns].copy()
-    y_val = clean_df.loc[snap_dates == pd.Timestamp('2026-06-19'), 'price'].astype(float).copy()
+    return splits
 
-    X_test_raw = clean_df.loc[snap_dates == pd.Timestamp('2026-09-17'), raw_feature_columns].copy()
-    y_test = clean_df.loc[snap_dates == pd.Timestamp('2026-09-17'), 'price'].astype(float).copy()
+def load_splits():
+    
+    return split_by_snapshot(read_data(S3_BUCKET, S3_KEY, LOCAL_PATH))
+
+def main():
+
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    model_path = MODEL_PATH
+
+    final_pipeline = build_pipeline(max_depth=7)
+
+    splits = load_splits()
+    X_train_raw, y_train = splits['train']
+    X_val_raw, y_val = splits['val']
+    X_test_raw, y_test = splits['test']
 
     final_pipeline.fit(X_train_raw, y_train)
 
