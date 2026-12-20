@@ -17,5 +17,24 @@ services:
     volumes:
       - model_artifacts:/app/artifacts
 
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      - MODEL_PATH=/app/artifacts/model.pkl
+    volumes:
+      - model_artifacts:/app/artifacts:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      train:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   model_artifacts:

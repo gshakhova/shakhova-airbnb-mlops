@@ -53,5 +53,92 @@ KEY_ID=my_key_id
 ACCESS_KEY=my_secret_key 
 S3_BUCKET=mlops26-course-bucket 
 S3_KEY=prepared/listings.csv 
-S3_ENDPOINT_URL=[https://storage.yandexcloud.net](https://storage.yandexcloud.net) S3_REGION=ru-central1
+S3_ENDPOINT_URL=[https://storage.yandexcloud.net](https://storage.yandexcloud.net) 
+S3_REGION=ru-central1
+```
+
+## Docker API и Docker Compose
+
+Описали полный порядок запуска в Compose. 
+
+`train` читает данные из S3, обучает Pipeline, сохраняет `model.pkl` в общий том и завершает работу. `api` ждёт успешного завершения `train`, затем загружает готовый Pipeline из того же тома и отвечает на HTTP-запросы. 
+
+`train` - Dockerfile - batch-обучение: `python train.py`, завершается с кодом 0
+`api` - Dockerfile.api - FastAPI-сервер: `uvicorn app:app`, работает постоянно
+
+Из корня репозитория:
+
+```bash
+docker compose up --build
+```
+
+Во втором терминале проверим статус и логи:
+
+```bash
+docker compose ps -a
+docker compose logs train
+```
+
+`train` -`Exited (0)`, а `api` - `Up (healthy)`.
+В логах `train` выводятся метрики, и строка `Модель сохранена в /app/artifacts/model.pkl`.
+
+Проверка:
+
+```bash
+curl http://localhost:8000/health
+curl http://localhost:8000/model
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  --data-binary @request.json
+```
+
+Тело запроса `request.json` — первая строка датасета:
+
+```json
+{"latitude": 51.5111,
+ "longitude": -0.19825,
+ "accommodates": 2,
+ "bathrooms": 1.0,
+ "bedrooms": 1.0,
+ "beds": 1.0,
+ "minimum_nights": 4,
+ "snapshot_date": "2026-09-17",
+ " neighbourhood_cleansed": "Kensington and Chelsea",
+ "property_type": "Entire rental unit",
+ "room_type": "Entire home/apt"}
+```
+
+Ответ `/health`: `{"status":"ok","model_loaded":true}`.
+Ответ `/predict`: `{"price":155.25,"model_version":"airbnb-price-dt-log1p-v1"}` — предсказанная цена.
+
+Документация Swagger: http://localhost:8000/docs.
+
+- У сервисов разные Dockerfile: в образ `train` попадают `boto3` и `train.py`, в образ `api` — `fastapi`, `uvicorn` и `app.py`. Общий код обоих — `airbnb_common.py`.
+- `features_processing` и `Log1pTargetRegressor` вынесены в `airbnb_common.py`. Если оставить их в `train.py`, pickle сохранит ссылку `__main__.features_processing`, и API не сможет загрузить модель.
+- Версия `scikit-learn` закреплена одинаковой в `requirements.txt` и `requirements-api.txt`, иначе pickle может не загрузиться.
+- `model_artifacts` подключён обоим сервисам как `/app/artifacts`: `train` пишет, `api` только читает (`:ro`).
+- `service_completed_successfully` означает: дождаться именно успешного завершения процесса обучения, а не просто появления контейнера. Если обучение упадёт, API не запустится.
+- Модель загружается один раз при старте API (`lifespan`), без обучения.
+- Контейнеры не отправляют pickle друг другу по HTTP. Они пользуются общим хранилищем.
+- Ключи S3 не попадают ни в образ, ни в `compose.yaml`: они передаются из `.env` через переменные окружения.
+
+*Повторное обучение*
+
+Останавливаем систему и запускаем ее заново:
+
+```bash
+docker compose down
+docker compose up --build
+```
+
+*Остановка*
+
+`Ctrl+C` в терминале с `docker compose up`:
+
+```bash
+docker compose down
+```
+
+```bash
+docker compose down --volumes
 ```
