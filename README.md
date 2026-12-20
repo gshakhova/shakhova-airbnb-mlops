@@ -172,3 +172,30 @@ pip install -r requirements-mlflow.txt   # requirements.txt + mlflow==3.18.2
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 # http://127.0.0.1:5000
 ```
+
+## Тесты
+
+Тесты лежат в `tests/` и запускаются без S3, полного обучения и Docker -
+маленькие синтетические данные, MagicMock вместо boto3-клиента, модель во временной папке.
+
+```bash
+python -m pip install -r requirements-dev.txt
+pytest
+```
+
+- `tests/conftest.py` - фикстуры: синтетический набор, маленький обученный Pipeline, model.pkl в tmp_path;
+- `tests/test_data.py` - чтение из S3 (mock) и fallback на локальный CSV, очистка и разбиение по snapshot_date, features_processing, to_frame;
+- `tests/test_pipeline.py` - преобразования без NaN, one-hot с неизвестной категорией;
+- `tests/test_save_load.py` - pickle, загрузка, те же предсказания;
+- `tests/test_api.py` - POST/predict через FastAPI TestClient.
+
+Результат: **26 passed**.
+
+Подробности по фикстурам - `tests/conftest.py`:
+
+- raw_listings - 61 синтетическая строка в формате prepared/listings.csv, пропуски в bathrooms/bedrooms, 1 дубликат и 1 NaN в price, лишний столбец id;
+- train_data - признаки raw_feature_columns и цена без NaN и дублей;
+- trained_pipeline - настоящий build_pipeline (max_depth=3) из train.py, обученный на 59 строках;
+- model_file - model.pkl этого Pipeline во временной папке tmp_path;
+- listing_json - корректное тело запроса;
+- tmp_path, monkeypatch - встроены в pytest.
