@@ -1,0 +1,39 @@
+''' CI - при каждом push и pull request запускаем pytest на GitHub Actions.
+Docker, S3-секреты, MLflow-сервер и полное обучение не нужны -
+тесты работают на маленьких синтетических данных, S3 подменён mock-объектом.'''
+
+name: Tests
+
+# запуск на каждый push в любую ветку и на каждый PR
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    # чистая виртуальная машина GitHub
+    runs-on: ubuntu-latest
+
+    steps:
+      # Скачиваем код репозитория на runner
+      - uses: actions/checkout@v6
+
+      # Ставим Python той же версии, что в Dockerfile (python:3.11-slim)
+      # python 3.11 и кэш скачанных пакетов - повторные запуски быстрее
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      # Устанавливаем зависимости: requirements-dev.txt подтягивает
+      # requirements-api.txt (fastapi, pandas, scikit-learn), boto3, pytest и httpx2
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      # Запускаем тесты (настройки берутся из pytest.ini)
+      - name: Run pytest
+        run: python -m pytest -v

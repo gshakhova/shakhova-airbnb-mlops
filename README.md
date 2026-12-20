@@ -199,3 +199,26 @@ pytest
 - model_file - model.pkl этого Pipeline во временной папке tmp_path;
 - listing_json - корректное тело запроса;
 - tmp_path, monkeypatch - встроены в pytest.
+
+## CI - GitHub Actions, файл `.github/workflows/tests.yml`
+
+Workflow сделан по шаблону из лекции "CD и GitHub Actions".
+
+Workflow Tests запускается автоматически при каждом push (в любую ветку) и pull_request:
+
+- `actions/checkout` скачивает код репозитория;
+- `actions/setup-python` ставит Python 3.11 (как в Dockerfile), с кэшем pip;
+- ставим зависимости - `pip install -r requirements-dev.txt`;
+- запускаются тесты - `python -m pytest -v`.
+
+Тесты используют маленькие синтетические данные, S3 подменяется mock-объектом,
+API проверяется через FastAPI TestClient.
+
+Результаты запусков находятся во вкладке Actions репозитория.
+
+Локальная проверка:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -v
+```
